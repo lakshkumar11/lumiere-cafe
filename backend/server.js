@@ -10,6 +10,7 @@ import connectDB, { pool } from './config/db.js';
 import { globalErrorHandler } from './utils/globalErrorHandler.js';
 import { startCleanupJob } from './jobs/cleanupExpiredHolds.js';
 import { startRefundRetryJob } from './jobs/retryFailedRefunds.js';
+import razorpayWebhookController from './controllers/razorpayWebhookController.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -17,6 +18,7 @@ app.disable('x-powered-by');
 console.log('FRONTEND_URL:', process.env.FRONTEND_URL);
 console.log('PORT:', process.env.PORT);
 
+app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), razorpayWebhookController);
 app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
@@ -36,9 +38,10 @@ connectDB()
 
     // close connections cleanly on Ctrl+C or a nodemon restart
     const shutdown = async () => {
-      server.close();
-      await pool.end();
-      process.exit(0);
+      server.close(async () => {
+    await pool.end();
+    process.exit(0);
+  });
     };
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);

@@ -9,8 +9,7 @@ import BookingPage from './BookingPage.jsx'
 import Testimonial from './Testimonial.jsx'
 import Profile from './Profile.jsx'
 import ContactPage from './ContactPage.jsx'
-import BookingHistoryAndActiveBookings from './BookingHistoryAndActiveBookings.jsx'
-
+import ReservationsPage from './pages/ReservationsPage.jsx'
 const Router = createBrowserRouter([
     {
         path: '/',
@@ -46,7 +45,7 @@ const Router = createBrowserRouter([
             },
             {
                 path: 'bookings',
-                element: <BookingHistoryAndActiveBookings/>
+                element: <ReservationsPage/>
             },
             {
                 path: 'profile',

@@ -1,7 +1,7 @@
 import express from 'express';
 import { cancelBooking } from '../controllers/cancelBookingController.js';
-import { requireAuth } from '../middleware/auth.js'; // your real path/name
+import { loggedIn } from '../middlewares/auth.js';
 
 const bookingRouter = express.Router();
-bookingRouter.delete('/:bookingId', requireAuth, cancelBooking);
+bookingRouter.delete('/:bookingId', loggedIn, cancelBooking);
 export default bookingRouter;

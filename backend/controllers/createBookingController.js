@@ -1,115 +1,124 @@
 import { pool } from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
+import asyncHandler from '../utils/asyncHandler.js';
+import { createOrder } from '../utils/gateway.js';
 
-const createBookingController = async (req, res) => {
-  const { id: userId } = req.user;
-  const { cafeId, tableIds, partySize: rawPartySize, date, slot } = req.body;
-  const partySize = Number(rawPartySize);
+const createBookingController = asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+  const { cafeId, date, slot, partySize, tableIds } = req.body;
 
+  // 1. validate input
+  const ids = Array.isArray(tableIds) ? [...new Set(tableIds.map(Number))] : [];
+  const size = Number(partySize);
   if (
-    !cafeId ||
-    !Array.isArray(tableIds) ||
-    tableIds.length === 0 ||
-    !partySize ||
-    !date ||
-    !slot
+    !Number.isInteger(Number(cafeId)) ||
+    !Number.isInteger(size) || size < 1 || size > 40 ||
+    ids.length === 0 || ids.some((n) => !Number.isInteger(n)) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(slot)
   ) {
-    throw new ApiError(400, 'all fields are required');
+    throw new ApiError(400, 'invalid booking details');
   }
 
-  const ids = [...new Set(tableIds)];
-
-  // 1. Validate: tables are real, active, in this cafe and free for this date + slot
-  const { rows } = await pool.query(
-    `SELECT COUNT(t.id)                AS table_count,
-            COALESCE(SUM(tt.seats), 0) AS total_seats,
-            COALESCE(SUM(tt.price), 0) AS total_price,
-            MIN(tt.seats)              AS min_seats
-     FROM cafe_tables t
-     JOIN table_types tt ON tt.id = t.table_type_id
-     WHERE t.id = ANY($1)
-       AND t.cafe_id = $2
-       AND t.is_active = true
-       AND NOT EXISTS (
-         SELECT 1 FROM table_bookings tb
-         WHERE tb.table_id = t.id
-           AND tb.date = $3
-           AND tb.slot = $4
-           AND tb.held_by IS DISTINCT FROM $5
-           AND (tb.status = 'confirmed' OR tb.expires_at > now())
-       )`,
-    [ids, cafeId, date, slot, userId]
-  );
-
-  const { table_count, total_seats, total_price, min_seats } = rows[0];
-
-  if (Number(table_count) !== ids.length) {
-    throw new ApiError(409, 'one or more tables are invalid or unavailable');
-  }
-
-  const seats = Number(total_seats);
-
-  // overbooking: not enough seats
-  if (seats < partySize) {
-    throw new ApiError(400, 'party size is more than the seats chosen');
-  }
-
-  // underbooking: the smallest table could be removed and the party would still fit
-  if (seats - Number(min_seats) >= partySize) {
-    throw new ApiError(400, 'too many tables selected for this party size');
-  }
-
-  // 2. Transaction: create the booking and claim every table, all or nothing
   const client = await pool.connect();
+  let booking, amount;
+  let holdExpiresAt = null;
+
   try {
     await client.query('BEGIN');
 
-    const {
-      rows: [booking],
-    } = await client.query(
-      `INSERT INTO bookings (user_id, cafe_id, date, slot, party_size, amount)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id`,
-      [userId, cafeId, date, slot, partySize, Number(total_price)]
+    const { rows: [when] } = await client.query(
+      `SELECT ($1::date + $2::time) > (now() AT TIME ZONE 'Asia/Kolkata') AS is_future`,
+      [date, slot]
     );
+    if (!when.is_future) throw new ApiError(400, 'pick a future date and slot');
 
-    // claims each table; takes over expired holds or this user's own hold
+    // 2. server decides price and checks the tables
+    const { rows: [t] } = await client.query(
+      `SELECT count(*)::int AS found,
+              COALESCE(SUM(tt.price), 0)::int AS price,
+              COALESCE(SUM(tt.seats), 0)::int AS seats
+       FROM cafe_tables ct
+       JOIN table_types tt ON tt.id = ct.table_type_id
+       WHERE ct.id = ANY($1::int[]) AND ct.cafe_id = $2 AND ct.is_active = true`,
+      [ids, cafeId]
+    );
+    if (t.found !== ids.length) throw new ApiError(400, 'invalid tables for this cafe');
+    if (t.seats < size) throw new ApiError(400, 'selected tables are too small for the party');
+    amount = t.price;
+
+    // 3. create the booking
+    ({ rows: [booking] } = await client.query(
+      `INSERT INTO bookings (user_id, cafe_id, date, slot, party_size, amount, table_count, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')
+       RETURNING id`,
+      [userId, cafeId, date, slot, size, amount, ids.length]
+    ));
+
+    // 4. hold the tables for 10 minutes
     const result = await client.query(
-      `INSERT INTO table_bookings (booking_id, table_id, date, slot, status)
-       SELECT $1::int, unnest($2::int[]), $3::date, $4::time, 'confirmed'
+      `INSERT INTO table_bookings (booking_id, table_id, date, slot, status, held_by, expires_at)
+       SELECT $1::int, unnest($2::int[]), $3::date, $4::time,
+              'held', $5::int, now() + interval '10 minutes'
        ON CONFLICT (table_id, date, slot) DO UPDATE
          SET booking_id = EXCLUDED.booking_id,
-             status = 'confirmed',
-             held_by = NULL,
-             expires_at = NULL
+             status     = 'held',
+             held_by    = EXCLUDED.held_by,
+             expires_at = EXCLUDED.expires_at
          WHERE table_bookings.status = 'held'
-           AND (table_bookings.held_by = $5 OR table_bookings.expires_at < now())`,
+           AND (table_bookings.held_by = $5::int OR table_bookings.expires_at < now())
+       RETURNING expires_at`,
       [booking.id, ids, date, slot, userId]
     );
-
-    // a table was skipped, so someone else got it first
     if (result.rowCount !== ids.length) {
       throw new ApiError(409, 'a table was just taken, please pick again');
     }
+    holdExpiresAt = result.rows[0].expires_at;
+
+    // free booking: confirm now, no Razorpay
+    if (amount === 0) {
+      await client.query(
+        `UPDATE table_bookings SET status = 'confirmed', held_by = NULL, expires_at = NULL
+         WHERE booking_id = $1`,
+        [booking.id]
+      );
+      await client.query(`UPDATE bookings SET status = 'confirmed' WHERE id = $1`, [booking.id]);
+      holdExpiresAt = null;
+    }
 
     await client.query('COMMIT');
-
-    res.status(201).json({
-      bookingId: booking.id,
-      tables: ids,
-      partySize,
-      amount: Number(total_price),
-    });
   } catch (err) {
     await client.query('ROLLBACK');
-    // two requests inserted the same table at the same moment
-    if (err.code === '23505') {
-      throw new ApiError(409, 'a table was just taken, please pick again');
-    }
+    if (err.code === '23505') throw new ApiError(409, 'a table was just taken, please pick again');
+    if (err.code === '22008') throw new ApiError(400, 'invalid date');
     throw err;
   } finally {
     client.release();
   }
-};
+
+  // 5. create the Razorpay order (outside the transaction)
+  let orderId = null;
+  if (amount > 0) {
+    try {
+      orderId = await createOrder({ bookingId: booking.id, amountRupees: amount });
+      await pool.query(`UPDATE bookings SET razorpay_order_id = $1 WHERE id = $2`, [orderId, booking.id]);
+    } catch (err) {
+      console.error('createOrder failed:', err);
+      await pool.query(`DELETE FROM table_bookings WHERE booking_id = $1`, [booking.id]);
+      await pool.query(`UPDATE bookings SET status = 'cancelled', cancelled_at = now() WHERE id = $1`, [booking.id]);
+      throw new ApiError(502, 'payment service is unavailable, please try again');
+    }
+  }
+
+  res.status(201).json({
+    bookingId: booking.id,
+    tables: ids,
+    partySize: size,
+    amount,
+    holdExpiresAt,
+    orderId,
+    keyId: process.env.RAZORPAY_KEY_ID,
+  });
+});
 
 export default createBookingController;

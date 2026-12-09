@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 
 export const loggedIn = async(req, res, next) => {
     try {
-        const { token } = req.cookies
+        const { accessToken: token } = req.cookies
 
     // validate the token
 

@@ -1,5 +1,5 @@
 import { pool } from "../config/db.js";
-import { processRefund } from "../services/refundService.js";
+import { processRefund } from "../utils/refundService.js";
 
 const calcRefund = (amount, hoursLeft) => {
   if (hoursLeft >= 24) return amount;

@@ -1,6 +1,6 @@
 -- db/schema.sql
 -- DEV ONLY: the DROP line deletes these tables and all their data.
-DROP TABLE IF EXISTS refunds, table_bookings, bookings, cafe_tables, table_types, users, cafes CASCADE;
+DROP TABLE IF EXISTS webhook_events, refunds, table_bookings, bookings, cafe_tables, table_types, users, cafes CASCADE;  -- CHANGED: added webhook_events
 
 CREATE TABLE cafes (
   id SERIAL PRIMARY KEY,
@@ -13,7 +13,12 @@ CREATE TABLE users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  is_verified BOOLEAN NOT NULL DEFAULT false,
+  email_verification_token TEXT,
+  email_verification_token_expiry TIMESTAMPTZ,
+  refresh_token_hash TEXT,
+  refresh_token_expiry TIMESTAMPTZ              -- CHANGED: removed the stray ";" that broke this statement
 );
 
 CREATE TABLE table_types (
@@ -30,6 +35,8 @@ CREATE TABLE cafe_tables (
   cafe_id INT NOT NULL REFERENCES cafes(id) ON DELETE CASCADE,
   table_type_id INT NOT NULL,
   label TEXT NOT NULL,
+  pos_x INT NOT NULL CHECK (pos_x BETWEEN 0 AND 100),  -- % from the left
+  pos_y INT NOT NULL CHECK (pos_y BETWEEN 0 AND 100),  -- % from the top
   is_active BOOLEAN NOT NULL DEFAULT true,
   UNIQUE (cafe_id, label),
   FOREIGN KEY (table_type_id, cafe_id)       -- a table can only use its own cafe's table type
@@ -44,9 +51,14 @@ CREATE TABLE bookings (
   slot TIME NOT NULL,
   party_size INT NOT NULL CHECK (party_size BETWEEN 1 AND 40),
   amount INT NOT NULL CHECK (amount >= 0),
-  status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled')),
+  -- CHANGED: 'pending' = tables held, waiting for payment. Default is now 'pending' so a forgotten
+  -- status can never confirm an unpaid booking.
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'cancelled')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   payment_id TEXT UNIQUE,                    -- null when amount = 0; UNIQUE stops duplicate webhook bookings
+  razorpay_order_id TEXT UNIQUE,  
+  -- schema.sql, inside bookings
+  table_count INT NOT NULL CHECK (table_count > 0),           -- NEW: one Razorpay order per booking
   cancelled_at TIMESTAMPTZ,
   CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL))
 );
@@ -67,18 +79,43 @@ CREATE TABLE table_bookings (
 
 CREATE TABLE refunds (
   id SERIAL PRIMARY KEY,
-  booking_id INT NOT NULL UNIQUE REFERENCES bookings(id),
+  booking_id INT NOT NULL UNIQUE REFERENCES bookings(id),     -- one refund per booking
   payment_id TEXT NOT NULL,
   amount INT NOT NULL CHECK (amount > 0),
   status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending', 'processing', 'processed', 'failed')),
+    CHECK (status IN ('pending', 'processing', 'processed', 'failed', 'needs_review')),  -- CHANGED: added needs_review
   attempts INT NOT NULL DEFAULT 0,
+  gateway_refund_id TEXT,                                     -- NEW: Razorpay's refund id once accepted
+  last_error TEXT,                                            -- NEW: why the last attempt failed
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),              -- NEW
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- NEW: keeps refunds.updated_at correct on every update (the retry job's backoff depends on it)
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_refunds_updated_at
+  BEFORE UPDATE ON refunds
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- NEW: Razorpay webhook events already handled (a repeated delivery is ignored)
+CREATE TABLE webhook_events (
+  event_id TEXT PRIMARY KEY,
+  event_type TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- indexes for foreign keys and the cleanup job
 CREATE INDEX ON bookings (user_id);
 CREATE INDEX ON bookings (cafe_id, date, slot);
+CREATE INDEX ON bookings (created_at) WHERE status = 'pending';            -- NEW: reconciliation looks only at pending
 CREATE INDEX ON table_bookings (booking_id);
 CREATE INDEX ON table_bookings (expires_at) WHERE status = 'held';
 CREATE INDEX ON cafe_tables (table_type_id);
+CREATE INDEX ON refunds (updated_at) WHERE status <> 'processed';          -- NEW: retry job scans only unfinished refunds
+CREATE INDEX ON webhook_events (received_at);                              -- NEW: lets a cleanup job prune old rows
