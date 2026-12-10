@@ -99,3 +99,12 @@ export async function refundPayment({refundId, paymentId, amountRupees}) {
     throw toGatewayError(error);
   }
 }
+
+export async function fetchRefundStatus({ paymentId, gatewayRefundId }) {
+  try {
+    const refund = await rzp.payments.fetchRefund(paymentId, gatewayRefundId);
+    return { gatewayRefundId: refund.id, status: refund.status };
+  } catch (error) {
+    throw toGatewayError(error);
+  }
+}

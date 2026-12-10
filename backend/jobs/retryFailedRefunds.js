@@ -6,9 +6,12 @@ export const startRefundRetryJob = () => {
     try {
       const { rows } = await pool.query(
         `SELECT id FROM refunds
-         WHERE attempts < 5 AND (
-           status IN ('pending', 'failed')
-           OR (status = 'processing' AND updated_at < NOW() - INTERVAL '10 minutes')
+         WHERE (
+           (status IN ('pending', 'failed') AND attempts < 5)
+           OR (status = 'processing' AND attempts < 5
+               AND updated_at < NOW() - INTERVAL '10 minutes')
+           OR (status = 'gateway_pending'
+               AND updated_at < NOW() - INTERVAL '5 minutes')
          )`
       );
       for (const r of rows) await processRefund(r.id);

@@ -39,12 +39,16 @@ const createBookingController = asyncHandler(async (req, res) => {
               COALESCE(SUM(tt.price), 0)::int AS price,
               COALESCE(SUM(tt.seats), 0)::int AS seats
        FROM cafe_tables ct
+
        JOIN table_types tt ON tt.id = ct.table_type_id
        WHERE ct.id = ANY($1::int[]) AND ct.cafe_id = $2 AND ct.is_active = true`,
       [ids, cafeId]
     );
     if (t.found !== ids.length) throw new ApiError(400, 'invalid tables for this cafe');
     if (t.seats < size) throw new ApiError(400, 'selected tables are too small for the party');
+    if (t.seats - size >= 2) {
+      throw new ApiError(400, 'selected tables have too many seats for the party');
+    }
     amount = t.price;
 
     // 3. create the booking
@@ -54,6 +58,13 @@ const createBookingController = asyncHandler(async (req, res) => {
        RETURNING id`,
       [userId, cafeId, date, slot, size, amount, ids.length]
     ));
+
+    // Preserve the original selection after temporary occupancy rows expire.
+    await client.query(
+      `INSERT INTO booking_tables (booking_id, table_id)
+       SELECT $1::int, unnest($2::int[])`,
+      [booking.id, ids]
+    );
 
     // 4. hold the tables for 10 minutes
     const result = await client.query(
@@ -66,7 +77,7 @@ const createBookingController = asyncHandler(async (req, res) => {
              held_by    = EXCLUDED.held_by,
              expires_at = EXCLUDED.expires_at
          WHERE table_bookings.status = 'held'
-           AND (table_bookings.held_by = $5::int OR table_bookings.expires_at < now())
+           AND (table_bookings.booking_id = EXCLUDED.booking_id OR table_bookings.expires_at < now())
        RETURNING expires_at`,
       [booking.id, ids, date, slot, userId]
     );

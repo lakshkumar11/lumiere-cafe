@@ -1,8 +1,6 @@
 import nodemailer from 'nodemailer';
 
 const sendMail = async(to, subject, text, html) => {
-    console.log("USER_EMAIL:", process.env.USER_EMAIL);
-console.log("USER_PASS:", process.env.USER_PASS);
     try {
 
         const transporter = nodemailer.createTransport({

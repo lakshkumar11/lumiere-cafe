@@ -5,15 +5,15 @@ function MyReservationCard({ reservation }) {
 
   return (
     <div className="reservation-card">
-      <h3>{reservation.cafe_name ?? 'Unknown café'}</h3>
+      <h3>{reservation.name ?? 'Unknown café'}</h3>
       <p>{dateLabel}</p>
-      {reservation.time ? (
-        <p>{reservation.time}</p>
+      {reservation.slot ? (
+        <p>{reservation.slot}</p>
       ) : (
         <p>Time unavailable</p>
       )}
-      {reservation.number_of_people ? (
-        <p>{reservation.number_of_people} people</p>
+      {reservation.party_size ? (
+        <p>{reservation.party_size} people</p>
       ) : (
         <p>Number of people unavailable</p>
       )}

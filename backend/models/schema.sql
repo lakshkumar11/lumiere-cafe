@@ -63,6 +63,13 @@ CREATE TABLE bookings (
   CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL))
 );
 
+-- Keep the customer's table selection even after an expired occupancy hold is deleted.
+CREATE TABLE booking_tables (
+  booking_id INT NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  table_id INT NOT NULL REFERENCES cafe_tables(id),
+  PRIMARY KEY (booking_id, table_id)
+);
+
 -- one row = "this table is taken at this date and slot"
 CREATE TABLE table_bookings (
   booking_id INT REFERENCES bookings(id) ON DELETE CASCADE,   -- empty while it's only a hold
@@ -83,7 +90,7 @@ CREATE TABLE refunds (
   payment_id TEXT NOT NULL,
   amount INT NOT NULL CHECK (amount > 0),
   status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending', 'processing', 'processed', 'failed', 'needs_review')),  -- CHANGED: added needs_review
+    CHECK (status IN ('pending', 'processing', 'gateway_pending', 'processed', 'failed', 'needs_review')),
   attempts INT NOT NULL DEFAULT 0,
   gateway_refund_id TEXT,                                     -- NEW: Razorpay's refund id once accepted
   last_error TEXT,                                            -- NEW: why the last attempt failed
@@ -103,19 +110,26 @@ CREATE TRIGGER trg_refunds_updated_at
   BEFORE UPDATE ON refunds
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- NEW: Razorpay webhook events already handled (a repeated delivery is ignored)
+-- Persist event IDs for deduplication and exceptions that need manual review.
 CREATE TABLE webhook_events (
   event_id TEXT PRIMARY KEY,
-  event_type TEXT,
-  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  event_type TEXT NOT NULL,
+  event_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  processing_status TEXT NOT NULL DEFAULT 'received'
+    CHECK (processing_status IN ('received', 'processed', 'needs_review')),
+  last_error TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  processed_at TIMESTAMPTZ
 );
 
 -- indexes for foreign keys and the cleanup job
 CREATE INDEX ON bookings (user_id);
 CREATE INDEX ON bookings (cafe_id, date, slot);
-CREATE INDEX ON bookings (created_at) WHERE status = 'pending';            -- NEW: reconciliation looks only at pending
+CREATE INDEX ON bookings (created_at) WHERE status = 'pending';
+CREATE INDEX ON booking_tables (table_id);
 CREATE INDEX ON table_bookings (booking_id);
 CREATE INDEX ON table_bookings (expires_at) WHERE status = 'held';
 CREATE INDEX ON cafe_tables (table_type_id);
 CREATE INDEX ON refunds (updated_at) WHERE status <> 'processed';          -- NEW: retry job scans only unfinished refunds
 CREATE INDEX ON webhook_events (received_at);                              -- NEW: lets a cleanup job prune old rows
+CREATE INDEX ON webhook_events (processing_status) WHERE processing_status = 'needs_review';

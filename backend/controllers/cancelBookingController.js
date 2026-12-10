@@ -67,5 +67,7 @@ export const cancelBooking = async (req, res, next) => {
       : { amount: 0, status: "none" },
   });
 
-  if (refundId) processRefund(refundId); // fire and forget, errors handled inside
+  if (refundId) {
+    processRefund(refundId).catch((err) => console.error('processRefund:', err.message));
+  }
 };
