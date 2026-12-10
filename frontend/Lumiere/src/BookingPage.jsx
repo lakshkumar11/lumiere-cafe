@@ -1,9 +1,11 @@
 
 const BookingPage = () => {
   return (
-    <div>
-      
-    </div>
+    <>
+      <main>
+        <h1>Reserve a table</h1>
+      </main>
+    </>
   )
 }
 
