@@ -5,7 +5,8 @@ DROP TABLE IF EXISTS webhook_events, refunds, table_bookings, bookings, cafe_tab
 CREATE TABLE cafes (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
-  city TEXT NOT NULL
+  city TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata'
 );
 
 CREATE TABLE users (
@@ -122,6 +123,16 @@ CREATE TABLE webhook_events (
   processed_at TIMESTAMPTZ
 );
 
+CREATE TABLE schedule (
+  id SERIAL PRIMARY KEY,
+  cafe_id INT NOT NULL REFERENCES cafes(id) ON DELETE CASCADE,
+  service_date DATE NOT NULL,
+  slot TIME NOT NULL,
+  is_open BOOLEAN NOT NULL DEFAULT true,
+
+  UNIQUE (cafe_id, service_date, slot)
+);
+
 -- indexes for foreign keys and the cleanup job
 CREATE INDEX ON bookings (user_id);
 CREATE INDEX ON bookings (cafe_id, date, slot);
@@ -133,3 +144,4 @@ CREATE INDEX ON cafe_tables (table_type_id);
 CREATE INDEX ON refunds (updated_at) WHERE status <> 'processed';          -- NEW: retry job scans only unfinished refunds
 CREATE INDEX ON webhook_events (received_at);                              -- NEW: lets a cleanup job prune old rows
 CREATE INDEX ON webhook_events (processing_status) WHERE processing_status = 'needs_review';
+
