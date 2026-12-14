@@ -31,9 +31,10 @@ const fetchTables = async (branchId, date, slot) => {
     throw new Error("Choose a future date and time");
   }
 
-  const response = await api.get(`/tables/${id}`, {
+  const response = await api.get(`/users/tables/${id}`, {
     params: { date, slot },
   });
+
 
   const tables = response.data?.data;
 

@@ -7,8 +7,7 @@ const isValidDate = (value) => {
     return false;
   }
 
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-
+  const parsed = new Date(value + "T00:00:00.000Z");
   return (
     !Number.isNaN(parsed.getTime()) &&
     parsed.toISOString().slice(0, 10) === value
@@ -16,8 +15,7 @@ const isValidDate = (value) => {
 };
 
 const isValidSlot = (value) =>
-  typeof value === "string" &&
-  /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
 const getAllCafeTablesController = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -28,7 +26,6 @@ const getAllCafeTablesController = asyncHandler(async (req, res) => {
   }
 
   const cafeId = Number(id);
-
   if (!Number.isSafeInteger(cafeId) || cafeId > 2_147_483_647) {
     throw new ApiError(400, "Cafe ID is out of range");
   }
@@ -36,7 +33,6 @@ const getAllCafeTablesController = asyncHandler(async (req, res) => {
   if (!isValidDate(date)) {
     throw new ApiError(400, "Date must be a real date in YYYY-MM-DD format");
   }
-
   if (!isValidSlot(slot)) {
     throw new ApiError(400, "Slot must be in HH:mm format");
   }
@@ -45,10 +41,7 @@ const getAllCafeTablesController = asyncHandler(async (req, res) => {
     "SELECT id FROM cafes WHERE id = $1",
     [cafeId]
   );
-
-  if (cafes.length === 0) {
-    throw new ApiError(404, "Cafe not found");
-  }
+  if (cafes.length === 0) throw new ApiError(404, "Cafe not found");
 
   const { rowCount } = await pool.query(
     `SELECT 1
@@ -61,14 +54,16 @@ const getAllCafeTablesController = asyncHandler(async (req, res) => {
            (now() AT TIME ZONE 'Asia/Kolkata')`,
     [cafeId, date, slot]
   );
-
   if (rowCount === 0) {
     throw new ApiError(400, "That date and slot are not open for booking");
   }
 
   const { rows } = await pool.query(
     `SELECT
-       ct.id AS table_id,
+       ct.id,
+       ct.label,
+       tt.seats,
+       tt.price,
        (
          ct.is_active
          AND NOT EXISTS (
@@ -79,23 +74,20 @@ const getAllCafeTablesController = asyncHandler(async (req, res) => {
              AND tb.slot = $3::time
              AND (
                tb.status = 'confirmed'
-               OR (
-                 tb.status = 'held'
-                 AND tb.expires_at > now()
-               )
+               OR (tb.status = 'held' AND tb.expires_at > now())
              )
          )
-       ) AS status
+       ) AS available
      FROM cafe_tables AS ct
+     JOIN table_types AS tt
+       ON tt.id = ct.table_type_id
+      AND tt.cafe_id = ct.cafe_id
      WHERE ct.cafe_id = $1
-     ORDER BY ct.id`,
+     ORDER BY ct.label`,
     [cafeId, date, slot]
   );
 
-  return res.status(200).json({
-    success: true,
-    data: rows,
-  });
+  return res.status(200).json({ success: true, data: rows });
 });
 
 export default getAllCafeTablesController;

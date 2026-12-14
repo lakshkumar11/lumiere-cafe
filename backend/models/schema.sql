@@ -145,3 +145,55 @@ CREATE INDEX ON refunds (updated_at) WHERE status <> 'processed';          -- NE
 CREATE INDEX ON webhook_events (received_at);                              -- NEW: lets a cleanup job prune old rows
 CREATE INDEX ON webhook_events (processing_status) WHERE processing_status = 'needs_review';
 
+
+-- Sample development data for the Lumière reservation form.
+-- db:reset recreates the tables above, then inserts this demo branch and its slots.
+INSERT INTO cafes (name, city, timezone)
+VALUES ('Lumière Café - Demo Branch', 'Mumbai', 'Asia/Kolkata');
+
+-- Sample prices are in rupees.
+INSERT INTO table_types (cafe_id, seats, price)
+SELECT cafe.id, sample_type.seats, sample_type.price
+FROM cafes AS cafe
+CROSS JOIN (VALUES (2, 500), (4, 900), (6, 1300)) AS sample_type(seats, price)
+WHERE cafe.name = 'Lumière Café - Demo Branch'
+  AND cafe.city = 'Mumbai';
+
+-- Eight sample tables with floor-map positions from 0 to 100 percent.
+INSERT INTO cafe_tables (cafe_id, table_type_id, label, pos_x, pos_y)
+SELECT cafe.id, table_type.id, sample_table.label, sample_table.pos_x, sample_table.pos_y
+FROM cafes AS cafe
+JOIN table_types AS table_type
+  ON table_type.cafe_id = cafe.id
+CROSS JOIN (VALUES
+  ('A1', 2, 18, 24),
+  ('A2', 2, 50, 24),
+  ('A3', 2, 82, 24),
+  ('A4', 2, 18, 60),
+  ('B1', 4, 50, 60),
+  ('B2', 4, 82, 60),
+  ('C1', 6, 32, 84),
+  ('C2', 6, 68, 84)
+) AS sample_table(label, seats, pos_x, pos_y)
+WHERE cafe.name = 'Lumière Café - Demo Branch'
+  AND cafe.city = 'Mumbai'
+  AND table_type.seats = sample_table.seats;
+
+-- Five booking times each day for the next 14 days.
+-- The dates use the cafe's timezone and remain in the future when the schema is reset.
+INSERT INTO schedule (cafe_id, service_date, slot, is_open)
+SELECT cafe.id,
+       (now() AT TIME ZONE 'Asia/Kolkata')::date + day.day_offset,
+       slot.time,
+       true
+FROM cafes AS cafe
+CROSS JOIN generate_series(1, 14) AS day(day_offset)
+CROSS JOIN (VALUES
+  ('10:00'::time),
+  ('12:30'::time),
+  ('15:00'::time),
+  ('18:00'::time),
+  ('20:00'::time)
+) AS slot(time)
+WHERE cafe.name = 'Lumière Café - Demo Branch'
+  AND cafe.city = 'Mumbai';

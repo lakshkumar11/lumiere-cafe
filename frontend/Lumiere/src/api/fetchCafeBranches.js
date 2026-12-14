@@ -1,16 +1,14 @@
-// use this in a useQuery hook to fetch the cafe branches from the backend and store them in a client side cache.
-
-import api from "../config/api"
+import api from "../config/api.js";
 
 const fetchCafeBranches = async () => {
-    const response = await api.get('/branches');
-    const branches = response.data?.data;
+  const response = await api.get("/users/cafe-list");
+  const cafes = response.data?.cafes;
 
-    if (!Array.isArray(branches)) {
-        throw new Error("Unexpected branches response");
-    }
+  if (!Array.isArray(cafes)) {
+    throw new Error("Unexpected café list response");
+  }
 
-    return branches;
-}
+  return cafes;
+};
 
-export default fetchCafeBranches
+export default fetchCafeBranches;
