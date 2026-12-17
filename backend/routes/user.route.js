@@ -12,6 +12,7 @@ import getBookingsController from '../controllers/getBookingsController.js'; // 
 import getScheduleController from '../controllers/getScheduleController.js';
 import getAllCafeTablesController from '../controllers/getAllCafeTablesController.js';
 // import paymentVerifyController from '../controllers/paymentVerifyController.js'; // not built yet
+import { cancelBooking } from '../controllers/cancelBookingController.js';
 
 const router = Router();
 
@@ -30,6 +31,7 @@ router.get('/cafe/:cafeId/availability', loggedIn, cafeAvailabilityController);
 // bookings
 router.post('/create-booking', loggedIn, createBookingController);
 router.get('/get-bookings', loggedIn, getBookingsController);
+router.delete('/bookings/:bookingId', loggedIn, cancelBooking)
 
 
 // payments (enable once built)

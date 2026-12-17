@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "../config/api.js";
 import fetchCafeBranches from "../api/fetchCafeBranches.js";
@@ -79,6 +79,7 @@ const BookingPage = () => {
   const [selectedTables, setSelectedTables] = useState([]);
   const [paymentFeedback, setPaymentFeedback] = useState(null);
   const [paymentSubmitted, setPaymentSubmitted] = useState(false);
+  const createBookingAttempt = useRef(null);
 
   const cafeQuery = useQuery({
     queryKey: ["cafeBranches"],
@@ -98,11 +99,14 @@ const BookingPage = () => {
   });
 
   const createBookingMutation = useMutation({
-    mutationFn: async (bookingDetails) => {
-      const response = await api.post("/users/create-booking", bookingDetails);
+    mutationFn: async ({ bookingDetails, idempotencyKey }) => {
+      const response = await api.post("/users/create-booking", bookingDetails, {
+        headers: { "Idempotency-Key": idempotencyKey },
+      });
       return response.data;
     },
     onSuccess: (booking) => {
+      createBookingAttempt.current = null;
       setPaymentSubmitted(false);
       void queryClient.invalidateQueries({ queryKey: ["reservations"] });
       setPaymentFeedback(
@@ -110,6 +114,13 @@ const BookingPage = () => {
           ? { kind: "success", message: "Your table is confirmed. We look forward to seeing you." }
           : { kind: "info", message: "Your table is held for 10 minutes. Complete payment to confirm the booking." }
       );
+    },
+    onError: (error) => {
+      // The server guarantees this response means the order setup failed and
+      // the held tables were released, so a new attempt needs a fresh key.
+      if (error?.response?.data?.code === "PAYMENT_ORDER_FAILED") {
+        createBookingAttempt.current = null;
+      }
     },
   });
 
@@ -150,12 +161,24 @@ const BookingPage = () => {
     if (!seatsFit || selectedTableRows.length === 0) return;
 
     setPaymentFeedback(null);
-    createBookingMutation.mutate({
+    const bookingDetails = {
       cafeId: Number(form.cafeId),
       date: form.date,
       slot: form.slot,
       partySize,
-      tableIds: selectedTables,
+      tableIds: [...selectedTables].map(Number).sort((a, b) => a - b),
+    };
+    const requestSignature = JSON.stringify(bookingDetails);
+    if (createBookingAttempt.current?.signature !== requestSignature) {
+      createBookingAttempt.current = {
+        signature: requestSignature,
+        key: crypto.randomUUID(),
+      };
+    }
+
+    createBookingMutation.mutate({
+      bookingDetails,
+      idempotencyKey: createBookingAttempt.current.key,
     });
   };
 

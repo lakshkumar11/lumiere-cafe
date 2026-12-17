@@ -1,6 +1,6 @@
 -- db/schema.sql
 -- DEV ONLY: the DROP line deletes these tables and all their data.
-DROP TABLE IF EXISTS webhook_events, refunds, table_bookings, bookings, cafe_tables, table_types, users, cafes CASCADE;  -- CHANGED: added webhook_events
+DROP TABLE IF EXISTS webhook_events, idempotency_requests, refunds, table_bookings, bookings, cafe_tables, table_types, users, cafes CASCADE;  -- CHANGED: added webhook_events
 
 CREATE TABLE cafes (
   id SERIAL PRIMARY KEY,
@@ -131,6 +131,19 @@ CREATE TABLE schedule (
   is_open BOOLEAN NOT NULL DEFAULT true,
 
   UNIQUE (cafe_id, service_date, slot)
+);
+
+CREATE TABLE idempotency_requests (
+    user_id INT NOT NULL REFERENCES users(id),
+    idempotency_key UUID NOT NULL,
+    request_hash TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('processing', 'completed')),
+    booking_id INT REFERENCES bookings(id),
+    response_status INT,
+    response_body JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    operation TEXT NOT NULL,
+    PRIMARY KEY (user_id, idempotency_key)
 );
 
 -- indexes for foreign keys and the cleanup job
