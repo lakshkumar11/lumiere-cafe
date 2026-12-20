@@ -4,6 +4,7 @@ import api from "../config/api.js";
 import fetchCafeBranches from "../api/fetchCafeBranches.js";
 import fetchSchedule from "../api/fetchSchedule.js";
 import fetchTables from "../api/fetchTables.js";
+import FloorPlan from "../components/FloorPlan.jsx";
 import "./BookingPage.css";
 
 let razorpayScriptPromise;
@@ -125,6 +126,8 @@ const BookingPage = () => {
   });
 
   const cafes = cafeQuery.data ?? [];
+  const selectedCafe = cafes.find((cafe) => String(cafe.id) === form.cafeId);
+  const layout = selectedCafe?.layout;
   const schedule = scheduleQuery.data ?? [];
   const tables = tablesQuery.data ?? [];
   const selectedDay = schedule.find((day) => day.date === form.date);
@@ -155,6 +158,14 @@ const BookingPage = () => {
     setPaymentFeedback(null);
     createBookingMutation.reset();
   };
+  const toggleTable = (tableId) => {
+  setSelectedTables((current) =>
+    current.includes(tableId)
+      ? current.filter((id) => id !== tableId)
+      : [...current, tableId]
+  );
+  createBookingMutation.reset();
+};
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -473,33 +484,19 @@ const BookingPage = () => {
               )}
 
               {tables.length > 0 && (
-                <fieldset className="table-options">
-                  <legend className="visually-hidden">Available tables</legend>
-                  {tables.map((table) => {
-                    const tableId = Number(table.id);
-                    const checked = selectedTables.includes(tableId);
-                    return (
-                      <label className={"table-option" + (table.available ? "" : " table-option--unavailable") + (checked ? " table-option--selected" : "")} key={tableId}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={!table.available && !checked}
-                          onChange={() => {
-                            setSelectedTables((current) =>
-                              checked ? current.filter((id) => id !== tableId) : [...current, tableId]
-                            );
-                            createBookingMutation.reset();
-                          }}
-                        />
-                        <span className="table-option__copy">
-                          <strong>{table.label || "Table " + tableId}</strong>
-                          <span>{table.seats} seats · {formatPrice(table.price)}</span>
-                        </span>
-                        <span className="table-option__status">{table.available ? "Available" : "Taken"}</span>
-                      </label>
-                    );
-                  })}
-                </fieldset>
+                <>
+    <FloorPlan
+      layout={layout}
+      tables={tables}
+      selectedTables={selectedTables}
+      onToggle={toggleTable}
+    />
+    <ul className="mt-3 flex flex-wrap gap-4 text-sm text-stone-600">
+      <li className="flex items-center gap-2"><span className="size-3.5 rounded bg-emerald-800" />Available</li>
+      <li className="flex items-center gap-2"><span className="size-3.5 rounded bg-lime-200" />Selected</li>
+      <li className="flex items-center gap-2"><span className="size-3.5 rounded bg-gray-500" />Booked</li>
+    </ul>
+  </>
               )}
 
               {selectedTables.length > 0 && !seatsFit && (

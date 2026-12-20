@@ -6,7 +6,8 @@ CREATE TABLE cafes (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   city TEXT NOT NULL,
-  timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata'
+  timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata'.
+  layout JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
 CREATE TABLE users (

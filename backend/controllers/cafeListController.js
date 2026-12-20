@@ -3,7 +3,7 @@ import { pool } from '../config/db.js';
 const cafeListController = async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, name, city FROM cafes ORDER BY name`
+      `SELECT id, name, city, layout FROM cafes ORDER BY name`
     );
 
     return res.status(200).json({ success: true, cafes: rows });

@@ -64,6 +64,8 @@ const getAllCafeTablesController = asyncHandler(async (req, res) => {
        ct.label,
        tt.seats,
        tt.price,
+       ct.pos_x,
+       ct.pos_y,
        (
          ct.is_active
          AND NOT EXISTS (
