@@ -1,12 +1,13 @@
 -- db/schema.sql
--- DEV ONLY: the DROP line deletes these tables and all their data.
-DROP TABLE IF EXISTS webhook_events, idempotency_requests, refunds, table_bookings, bookings, cafe_tables, table_types, users, cafes CASCADE;  -- CHANGED: added webhook_events
+-- DEV ONLY: the DROP lines delete these tables and all their data.
+DROP TABLE IF EXISTS rag_chunks, rag_documents CASCADE;
+DROP TABLE IF EXISTS webhook_events, idempotency_requests, refunds, table_bookings, booking_tables, bookings, schedule, cafe_tables, table_types, users, cafes CASCADE;
 
 CREATE TABLE cafes (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   city TEXT NOT NULL,
-  timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata'.
+  timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
   layout JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 

@@ -31,10 +31,9 @@ const ELEMENT_STYLES = {
 };
 
 const TABLE_STATE_STYLES = {
-  available:
-    "cursor-pointer border-white/50 bg-emerald-800 text-white hover:brightness-125",
-  selected: "cursor-pointer border-lime-100 bg-lime-200 text-emerald-950",
-  booked: "cursor-not-allowed border-white/30 bg-gray-500 text-white/70",
+  available: "floor-table--available",
+  selected: "floor-table--selected",
+  booked: "floor-table--booked",
 };
 
 // Turns { x, y, w, h } (percentages) into CSS position values.
@@ -80,7 +79,7 @@ const Chairs = ({ count }) => (
     {Array.from({ length: count }, (_, index) => (
       <span
         key={index}
-        className="h-2.5 w-4 rounded border border-white/30 bg-emerald-800"
+        className="floor-chair h-2.5 w-4 rounded border border-white/30"
       />
     ))}
   </div>
@@ -95,7 +94,7 @@ const FloorPlan = ({ layout, tables, selectedTables, onToggle }) => {
 
   return (
     <div
-      className="relative w-full overflow-hidden rounded-3xl bg-emerald-950"
+      className="floor-plan relative w-full overflow-hidden rounded-3xl"
       style={{ ...gridBg, aspectRatio: aspect }}
     >
       {/* Bottom layer: room, zones, decor */}
@@ -125,7 +124,7 @@ const FloorPlan = ({ layout, tables, selectedTables, onToggle }) => {
               onClick={() => onToggle(id)}
               style={state === "booked" ? hatch : undefined}
               className={[
-                "border-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-200",
+                "floor-table border-2 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-200",
                 seats <= 2 ? "size-12 rounded-full" : "h-10 rounded-lg px-5",
                 TABLE_STATE_STYLES[state],
               ].join(" ")}

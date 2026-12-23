@@ -10,12 +10,14 @@ import Testimonial from "./Testimonial.jsx";
 import Profile from "./Profile.jsx";
 import ContactPage from "./ContactPage.jsx";
 import ReservationsPage from "./pages/ReservationsPage.jsx";
+import AssistantPage from "./pages/AssistantPage.jsx";
 
 const Router = createBrowserRouter([
   {
     path: "/",
     element: <Dashboard />,
     children: [
+      { index: true, element: <Home /> },
       { path: "home", element: <Home /> },
       { path: "verify-email", element: <VerifyEmail /> },
       { path: "login", element: <Login /> },
@@ -24,6 +26,7 @@ const Router = createBrowserRouter([
       { path: "reserve", element: <BookingPage /> },
       { path: "testimonials", element: <Testimonial /> },
       { path: "bookings", element: <ReservationsPage /> },
+      { path: "assistant", element: <AssistantPage /> },
       { path: "profile", element: <Profile /> },
       { path: "contact-us", element: <ContactPage /> },
     ],

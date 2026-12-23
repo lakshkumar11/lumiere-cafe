@@ -6,7 +6,7 @@ const Dashboard = () => {
   return (
     <>
       <Navbar/>
-      <Outlet/>
+      <div className="lumi-content"><Outlet/></div>
     </>
   )
 }

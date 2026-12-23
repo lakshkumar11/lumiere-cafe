@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import router from './routes/user.route.js';
 import bookingRouter from './routes/booking.route.js';
+import aiRouter from './routes/ai.route.js';
 import connectDB, { pool } from './config/db.js';
 import { globalErrorHandler } from './utils/globalErrorHandler.js';
 import { startCleanupJob } from './jobs/cleanupExpiredHolds.js';
@@ -20,8 +21,9 @@ console.log('PORT:', process.env.PORT);
 
 app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), razorpayWebhookController);
 app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
-app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
+app.use('/api/ai', aiRouter);
+app.use(express.json({ limit: '10kb' }));
 
 app.use('/api/users', router);
 app.use('/api/bookings', bookingRouter);
