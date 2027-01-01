@@ -101,6 +101,23 @@ CREATE TABLE refunds (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE menu (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  cafe_id INT NOT NULL REFERENCES cafes(id) ON DELETE CASCADE,
+  item_name TEXT NOT NULL,
+  category TEXT NOT NULL CHECK(category IN ('small plates', 'main course', 'bowls', 'beverages', 'desserts', 'sides')),
+  item_price INT NOT NULL CHECK (item_price > 0) DEFAULT 0,
+  item_description TEXT NOT NULL DEFAULT '',
+  item_image TEXT NOT NULL,
+  is_available BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  UNIQUE(cafe_id, item_name)
+);
+
+CREATE INDEX idx_menu_items_cafe_category ON menu(cafe_id, category);
+
 -- NEW: keeps refunds.updated_at correct on every update (the retry job's backoff depends on it)
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
 BEGIN
@@ -212,3 +229,6 @@ CROSS JOIN (VALUES
 ) AS slot(time)
 WHERE cafe.name = 'Lumière Café - Demo Branch'
   AND cafe.city = 'Mumbai';
+
+
+
